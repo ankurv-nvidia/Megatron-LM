@@ -644,6 +644,13 @@ class CheckpointConfig:
     fsdp_dtensor is a torch DCP native, Megatron FSDP training-specific checkpoint format.
     """
 
+    ckpt_provider: Literal["nvrx", "dist"] | None = None
+    """Provider of checkpoint saves. nvrx saves through nvrx_checkpointing; dist, which is
+    deprecated, through dist_checkpointing, and also saves the checkpoints that nvrx does not:
+    legacy torch and local non-persistent checkpoints, saves of frozen layers and asynchronous
+    saves of distillation logits. Defaults to the MEGATRON_CKPT_PROVIDER environment variable,
+    else to nvrx if nvrx_checkpointing is installed, else to dist."""
+
     auto_detect_ckpt_format: bool = False
     """Determine if the checkpoint format is in legacy or distributed format. If False,
     expects distributed checkpoint iff args.ckpt_format != "torch". Might slow down 

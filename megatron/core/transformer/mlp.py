@@ -25,6 +25,7 @@ from megatron.core.fusions.fused_bias_geglu import (
 from megatron.core.fusions.fused_bias_gelu import bias_gelu_impl
 from megatron.core.fusions.fused_bias_swiglu import bias_swiglu_impl, weighted_bias_swiglu_impl
 from megatron.core.fusions.fused_weighted_squared_relu import weighted_squared_relu_impl
+from megatron.core.nvrx_checkpointing import quantized_tensors
 from megatron.core.process_groups_config import ProcessGroupCollection
 from megatron.core.transformer.module import MegatronModule
 from megatron.core.transformer.transformer_config import TransformerConfig
@@ -552,7 +553,7 @@ def apply_swiglu_sharded_factory(
             w_key = key
             v_key = key
 
-        tensor_w, tensor_v = torch.chunk(t, 2, dim=swiglu_shard_axis)
+        tensor_w, tensor_v = quantized_tensors.chunk(t, 2, dim=swiglu_shard_axis)
         return [
             ShardedTensor.from_rank_offsets(
                 w_key,

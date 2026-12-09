@@ -97,6 +97,15 @@ def experimental(request):
     config.ENABLE_EXPERIMENTAL = request.config.getoption("--experimental") is True
 
 
+@pytest.fixture(autouse=True)
+def reset_nvrx_checkpointing():
+    """Drops the checkpoint state that a test registered with nvrx_checkpointing."""
+    yield
+    nvrx_checkpointing = sys.modules.get("megatron.training.ckpt.nvrx_checkpointing")
+    if nvrx_checkpointing is not None:
+        nvrx_checkpointing.reset()
+
+
 @pytest.fixture
 def grouped_mlp_fusions(monkeypatch):
     """Register supported TE grouped-MLP fusions with test-local state."""

@@ -1,9 +1,13 @@
 # Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 
-"""Saves of training checkpoints through dist_checkpointing.
+"""Saves of training checkpoints through dist_checkpointing: the deprecated dist checkpoint provider.
 
-megatron.training.checkpointing.save_checkpoint delegates to `save`. The functions that tests patch
-in megatron.training.checkpointing are called through that module.
+megatron.training.checkpointing.save_checkpoint delegates to `save` when the dist provider is
+selected, and for the checkpoints that the nvrx provider does not save: legacy torch and local
+non-persistent checkpoints, the checkpoints of frozen layers and asynchronous saves of distillation
+logits. This module is Megatron's save path as it was before nvrx_checkpointing, and is removed with
+the dist provider. The functions that tests patch in megatron.training.checkpointing are called
+through that module.
 """
 
 import copy

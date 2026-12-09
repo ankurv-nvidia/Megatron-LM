@@ -3,6 +3,7 @@
 """Input/output checkpointing."""
 
 import contextlib
+import importlib.util
 import os
 import random
 import re
@@ -120,6 +121,12 @@ _LOADED_ITERATION = None
 logger = getLogger(__name__)
 _NON_PERSISTENT_CKPT_SUBDIR = 'non_persistent'
 _TRACKER_PREFIX = "latest"
+
+NVRX_PROVIDER = 'nvrx'
+DIST_PROVIDER = 'dist'
+CKPT_PROVIDERS = (NVRX_PROVIDER, DIST_PROVIDER)
+CKPT_PROVIDER_ENV_VAR = 'MEGATRON_CKPT_PROVIDER'
+_nvrx_unsupported_warned = set()
 
 _WIDE_RESIDUAL_ARG_DEFAULTS = (
     ('wide_residual_num_streams', None),
@@ -778,11 +785,48 @@ def save_grads(save_dir, state_dict, iteration, grad_label):
     )
 
 
-def save_checkpoint(*args, **kwargs):
-    """Save a model, optimizer and optionally dataloader checkpoint.
+def checkpoint_provider(checkpoint=None) -> str:
+    """The provider of the run's checkpoint saves.
 
-    See megatron.training.ckpt.dist_checkpointing.save.
+    It is the --ckpt-provider of `checkpoint` (default: the run's checkpoint section), else the
+    MEGATRON_CKPT_PROVIDER environment variable, else nvrx if nvrx_checkpointing is installed,
+    else dist.
     """
+    if checkpoint is None:
+        checkpoint = get_run_config().checkpoint
+    provider = getattr(checkpoint, 'ckpt_provider', None)
+    provider = provider or os.environ.get(CKPT_PROVIDER_ENV_VAR)
+    if not provider:
+        if importlib.util.find_spec('nvrx_checkpointing') is not None:
+            return NVRX_PROVIDER
+        return DIST_PROVIDER
+    if provider not in CKPT_PROVIDERS:
+        raise ValueError(
+            f'Unknown checkpoint provider {provider!r}, choose one of {CKPT_PROVIDERS}'
+        )
+    return provider
+
+
+def save_checkpoint(*args, **kwargs):
+    """Save a model, optimizer and optionally dataloader checkpoint with the run's provider.
+
+    The arguments are those of megatron.training.ckpt.dist_checkpointing.save. If the run's
+    provider (see `checkpoint_provider`) is nvrx, megatron.training.ckpt.nvrx_checkpointing.save
+    saves the checkpoint. Otherwise, and for the checkpoints that the nvrx provider does not save,
+    the deprecated dist provider in megatron.training.ckpt.dist_checkpointing saves it.
+    """
+    if checkpoint_provider() == NVRX_PROVIDER:
+        from .ckpt import nvrx_checkpointing
+
+        try:
+            return nvrx_checkpointing.save(*args, **kwargs)
+        except nvrx_checkpointing.UnsupportedCheckpoint as unsupported:
+            if str(unsupported) not in _nvrx_unsupported_warned:
+                _nvrx_unsupported_warned.add(str(unsupported))
+                warn_rank_0(
+                    f'The nvrx checkpoint provider does not save {unsupported}: '
+                    'saving them with the deprecated dist provider.'
+                )
     from .ckpt.dist_checkpointing import save
 
     return save(*args, **kwargs)

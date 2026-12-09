@@ -1234,6 +1234,7 @@ def make_tp_sharded_tensor_for_checkpoint(
 
     if HAVE_GTP:
         from megatron.core.fp8_utils import is_float8tensor
+        from megatron.core.nvrx_checkpointing.quantized_tensors import keeps_packed
         from megatron.core.tensor_parallel.gtp_api import (
             dequantize_gtp_native_fp8,
             gtp_replica_rank,
@@ -1262,7 +1263,7 @@ def make_tp_sharded_tensor_for_checkpoint(
             # high-precision values, not raw FP8 bytes mislabeled as BF16. Offsets above were
             # already read from the FP8 param's GTP attrs; shape is preserved by dequantize.
             # dequantize_gtp_native_fp8 also handles older TE releases that reject subclasses.
-            if is_float8tensor(tensor):
+            if is_float8tensor(tensor) and not keeps_packed(tensor):
                 fp8_param = tensor
                 tensor = dequantize_gtp_native_fp8(tensor)
                 set_checkpoint_parameter_id(tensor, fp8_param)

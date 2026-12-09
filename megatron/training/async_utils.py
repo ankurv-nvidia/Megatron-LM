@@ -2,9 +2,11 @@
 
 """
 This module provides a singleton instance of AsyncCallsQueue which manages
-the async checkpoint save calls.
+the async checkpoint save calls of the dist checkpoint provider, and finalizes
+those of the nvrx provider.
 """
 import logging
+import sys
 import time
 from abc import ABC
 from typing import TYPE_CHECKING, Any
@@ -46,6 +48,8 @@ except (ImportError, ModuleNotFoundError):
 
 logger = logging.getLogger(__name__)
 
+_NVRX_SAVE_MODULE = 'megatron.training.ckpt.nvrx_checkpointing'
+
 # Singleton manager of async calls
 _async_calls_queue = None
 
@@ -70,8 +74,13 @@ def init_persistent_async_worker(rank: int, mp_mode: str = 'spawn'):
         get_write_results_queue,
     )
 
+    from megatron.training.checkpointing import NVRX_PROVIDER, checkpoint_provider
+
     global _async_calls_queue
     checkpoint = get_run_config().checkpoint
+    # The nvrx provider saves without a worker; only local non-persistent saves still need one.
+    if checkpoint_provider() == NVRX_PROVIDER and checkpoint.non_persistent_ckpt_type != 'local':
+        return
     # Recreate the async_calls_queue for persistent worker
     # This duplicate step is for backward compatiblity
     time_start = time.time()
@@ -127,6 +136,10 @@ def maybe_finalize_async_save(blocking: bool = False, terminate=False):
         # matching dispatch + worker spans.
         _tag_current_span_call_idx(finalized)
 
+    nvrx_save = sys.modules.get(_NVRX_SAVE_MODULE)
+    if nvrx_save is not None:
+        nvrx_save.maybe_finalize_async_save(blocking=blocking, terminate=terminate)
+
     if terminate and async_calls_queue is not None:
         async_calls_queue.close()
 
@@ -137,6 +150,9 @@ def is_empty_async_queue() -> bool:
     Returns:
         bool: True if there is any ongoing async call.
     """
+    nvrx_save = sys.modules.get(_NVRX_SAVE_MODULE)
+    if nvrx_save is not None and nvrx_save.has_pending_save():
+        return False
     return _async_calls_queue is None or _async_calls_queue.get_num_unfinalized_calls() == 0
 
 
@@ -147,6 +163,9 @@ def reset_persistent_async_worker():
 
     global _async_calls_queue, _results_queue
 
+    nvrx_save = sys.modules.get(_NVRX_SAVE_MODULE)
+    if nvrx_save is not None:
+        nvrx_save.reset()
     if _async_calls_queue is not None:
         _async_calls_queue.close(abort=True)
         del _async_calls_queue
