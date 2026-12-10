@@ -67,7 +67,7 @@ EOF
 
 # Build the nvrx_checkpointing wheel with the toolchain and flags of its own CI wheel jobs.
 FROM base AS nvrx-wheel
-ARG NVRX_CHECKPOINTING_COMMIT=3fab01129f446ce381d280804a452755f36f0b79
+ARG NVRX_CHECKPOINTING_COMMIT=5618d7b188409b6813f083d414493b4303e3f6d4
 RUN bash -ex <<"EOF"
     git init /opt/nvrx_checkpointing
     git -C /opt/nvrx_checkpointing remote add origin https://github.com/ankurv-nvidia/nvrx_checkpointing.git
